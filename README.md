@@ -33,11 +33,24 @@ Keep private project records in the target workspace. Review changes before publ
 ## Local memory and strategy selection (v0.2–v0.3)
 
 For a single measurable goal, follow the [worked example](references/workflow.md).
-Python 3.9+ is sufficient. Run `python3 scripts/pilot.py --project /path/to/project status`
+Use Python 3.9+ on macOS or Linux. Run `python3 scripts/pilot.py --project /path/to/project status`
 to reconstruct progress and rank ready strategies without writing files.
 The journal tracks one primary metric, evidence, outcomes and retry conditions.
-Recommendations never execute actions. Keep one writer per project and exclude
+Recommendations never execute actions. Exclude
 `.goal-pilot/` from version control when records are private.
 
 The plan index ignores zero and valid YYYYMMDD dates, and follows the highest
 numbered plan's filename style. Run tests with `python3 -m unittest discover -s tests -v`.
+
+## v0.4 — Coordinated runs
+
+Use `due` for a read-only JSON queue and `status` for ranked suggestions.
+Claim a strategy with `state ID running EVIDENCE TRIGGER --run-id KEY`
+before any work. Only proceed on success. Keep the same key through
+`round`, optional `reschedule` and final receipt settlement with `state`. Use `recover` after interruption to rebuild the snapshot and inspect
+unfinished work. A local directory lock serializes writers and file replacement
+publishes complete journal and snapshot files individually.
+
+`budget LIMIT` sets a cumulative cap for new attempts. Record actual cost with
+`round --spent AMOUNT`. See the [scheduler example](references/workflow.md#v04)
+for timing, recovery and cost accounting. No scheduler is installed or started.

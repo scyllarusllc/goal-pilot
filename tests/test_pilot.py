@@ -1,3 +1,4 @@
+import json
 import subprocess
 import sys
 import tempfile
@@ -182,3 +183,199 @@ class Pilot(unittest.TestCase):
                     cwd=root,
                     check=True,
                 )
+
+    def test_due_times_and_receipt(self):
+        self.call("add b lazy explore 1 1 1")
+        self.call("state b ready ok wait --due 2099-01-01T00:00:00", True)
+        self.call("state b ready ok wait --due 2099-01-01T00:00:00+08:00")
+        self.call("state b running ok wait", True)
+        self.call("round b verified ok next --action premature", True)
+        self.assertEqual(json.loads(self.call("due"))["ready"], ["a"])
+        self.call(
+            "round a pending ticket wait --action send --due 2020-01-01T00:00:00Z"
+        )
+        self.assertEqual(json.loads(self.call("due"))["review"], ["a"])
+        self.call("state a verified receipt done")
+        self.assertEqual(json.loads(self.call("due"))["review"], [])
+
+    def test_budget_and_overrun(self):
+        self.call("budget -1", True)
+        self.call("budget 1")
+        self.call("state a running ok start", True)
+        self.call("round a failed bench done --action bypass", True)
+        self.call("budget 2")
+        self.call("state a running ok start --run-id once")
+        self.call(
+            "round a failed bench done --run-id once --action cache --spent -1", True
+        )
+        self.call("round a failed bench done --run-id once --action cache --spent 2.5")
+        self.call("state a ready changed now")
+        tasks = json.loads(self.call("due"))
+        self.assertEqual(tasks["remaining"], "-0.5")
+        self.assertEqual(tasks["ready"], [])
+        self.call("budget 4.5")
+        self.call("round a verified bench done --action cache")
+        tasks = json.loads(self.call("due"))
+        self.assertEqual(tasks["estimated_rounds"], 1)
+        self.assertEqual(float(tasks["remaining"]), 0)
+
+    def test_concurrent_claim_and_recovery(self):
+        self.call("add b lazy explore 1 1 1")
+        self.call("state b ready ok start")
+        jobs = [
+            subprocess.Popen(
+                [
+                    sys.executable,
+                    SCRIPTS / "pilot.py",
+                    "state",
+                    key,
+                    "running",
+                    "ok",
+                    "check",
+                    "--run-id",
+                    key,
+                ],
+                cwd=self.root,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            for key in ("a", "b")
+        ]
+        self.assertEqual(sorted(job.wait(timeout=15) for job in jobs), [0, 2])
+        snapshot = self.folder / "STATE.md"
+        snapshot.unlink()
+        log = self.folder / "events.jsonl"
+        before = log.read_bytes()
+        tasks = json.loads(self.call("recover"))
+        self.assertEqual(before, log.read_bytes())
+        self.assertEqual(snapshot.read_text(encoding="utf8"), self.call("status"))
+        self.assertEqual(tasks["ready"], [])
+        self.assertEqual(len(tasks["active"]), 1)
+        key = tasks["active"][0]["id"]
+        self.call(f"round {key} failed checked stop --action run --run-id stale", True)
+        self.call(f"round {key} inconclusive check wait --action run --run-id {key}")
+        self.call(f"state {key} failed receipt change --run-id {key}")
+        self.call(f"state {key} ready changed now")
+        self.call(f"state {key} running ok start --run-id {key}", True)
+
+    def test_parallel_writes_preserve_history(self):
+        jobs = [
+            subprocess.Popen(
+                [
+                    sys.executable,
+                    SCRIPTS / "pilot.py",
+                    "add",
+                    str(i),
+                    str(i),
+                    "explore",
+                    "1",
+                    "1",
+                    "1",
+                ],
+                cwd=self.root,
+                stdout=subprocess.DEVNULL,
+            )
+            for i in range(6)
+        ]
+        self.assertEqual([job.wait(timeout=15) for job in jobs], [0] * 6)
+        self.assertEqual(len(self.call("history").splitlines()), 9)
+        self.assertEqual(
+            (self.folder / "STATE.md").read_text(encoding="utf8"), self.call("status")
+        )
+
+    def test_interrupted_publish(self):
+        import runpy
+        from unittest.mock import patch
+
+        publish = runpy.run_path(str(SCRIPTS / "pilot.py"))["atomic_write"]
+        log = self.folder / "events.jsonl"
+        before = log.read_bytes()
+        files = set(self.folder.iterdir())
+        with (
+            patch("os.replace", side_effect=OSError("interrupted")),
+            self.assertRaises(OSError),
+        ):
+            publish(log, "partial")
+        self.assertEqual(log.read_bytes(), before)
+        self.assertEqual(set(self.folder.iterdir()), files)
+
+    def test_late_receipt_cannot_settle_another_attempt(self):
+        self.call("round a pending t1 check --action submit --run-id r1")
+        self.call("state a failed receipt retry --run-id r1")
+        self.call("state a ready changed start")
+        self.call("state a running authorized start --run-id r2")
+        self.call("round a inconclusive t2 check --action retry --run-id r2")
+        before = self.call("history")
+        for suffix in ("", " --run-id r1"):
+            self.call("state a verified stale stop --value 10" + suffix, True)
+        self.assertEqual(self.call("history"), before)
+        self.call("state a verified receipt stop --value 90 --run-id r2")
+        self.call("state a verified duplicate stop --run-id r2", True)
+        self.assertIn("净变化 -10", self.call("status"))
+
+    def test_direct_round_budget_boundary(self):
+        self.call("budget 10")
+        self.call("round a failed bench retry --action try --spent 4")
+        self.call("state a ready changed now")
+        before = self.call("history")
+        self.call(
+            "round a verified bench done --action try --spent 6.01 --run-id x", True
+        )
+        self.assertEqual(before, self.call("history"))
+        self.call("round a verified bench done --action try --spent 6 --run-id x")
+        self.assertEqual(float(json.loads(self.call("due"))["remaining"]), 0)
+
+    def test_restart_partial_init(self):
+        for name in ("empty", "ignored", "staged", "unknown"):
+            folder = self.root / name / ".goal-pilot"
+            folder.mkdir(parents=True)
+            if name == "staged":
+                (folder / ".pilot-events.jsonl-abandoned").write_bytes(b'{"partial"')
+            if name == "ignored":
+                (folder / ".gitignore").write_bytes(b"*\n")
+            if name == "unknown":
+                (folder / "STATE.md").write_bytes(b"old")
+            cmd = f"--project {name} init goal ms 1 --direction min"
+            self.call(cmd, name == "unknown")
+            if name == "unknown":
+                self.assertEqual((folder / "STATE.md").read_bytes(), b"old")
+                self.assertFalse((folder / "events.jsonl").exists())
+                continue
+            self.assertEqual((folder / ".gitignore").read_bytes(), b"*\n")
+            self.call(cmd, True)
+            self.assertEqual(
+                len(self.call(f"--project {name} history").splitlines()), 1
+            )
+
+    def test_reconcile_estimate_once(self):
+        self.call("budget 5")
+        self.call("round a pending t check --action send --run-id r")
+        self.call("add b lazy explore 1 1 1")
+        self.call("state b ready ok now")
+        self.call("round b pending t2 wait --action submit --spent 1")
+        self.call("state b failed receipt done --spent 2", True)
+        self.call("state a verified receipt done --run-id r --spent -1", True)
+        self.call("state a verified receipt done --run-id r --spent 5")
+        self.call("state a verified receipt done --run-id r --spent 5", True)
+        tasks = json.loads(self.call("due"))
+        self.assertEqual(float(tasks["spent"]), 6)
+        self.assertEqual(tasks["estimated_rounds"], 0)
+        self.assertEqual(float(tasks["remaining"]), -1)
+        self.assertIn("轮次 2，", self.call("status"))
+
+    def test_reschedule_preserves_claim_and_estimate(self):
+        self.call("round a pending ticket check --action send --run-id r")
+        before = json.loads(self.call("due"))
+        self.assertEqual(before["review_runs"], {"a": "r"})
+        cmd = "reschedule a later --due 2099-03-01T10:00:00+08:00"
+        self.call(cmd, True)
+        self.call(cmd + " --run-id stale", True)
+        self.call("reschedule a later --due 2000-01-01T00:00:00Z --run-id r", True)
+        self.call(cmd + " --run-id r")
+        after = json.loads(self.call("recover"))
+        self.assertEqual(after["review"], [])
+        self.assertEqual(after["spent"], before["spent"])
+        self.assertEqual(after["estimated_rounds"], 1)
+        self.call("state a verified ticket done --run-id r --spent 0.5")
+        self.assertEqual(json.loads(self.call("due"))["spent"], "0.5")
+        self.call(cmd + " --run-id r", True)
