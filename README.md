@@ -29,3 +29,15 @@ For a read-only review, ask for progress only. A recurring schedule requires a s
 - [Plan index](scripts/plan_index.py) uses Python 3 and the standard library. Run `python3 scripts/plan_index.py /path/to/project` to see gaps, duplicate numbers and the next plan filename. It treats PLAN.md as plan 1 and never writes files.
 
 Keep private project records in the target workspace. Review changes before publishing any project data.
+
+## Local memory and strategy selection (v0.2–v0.3)
+
+For a single measurable goal, follow the [worked example](references/workflow.md).
+Python 3.9+ is sufficient. Run `python3 scripts/pilot.py --project /path/to/project status`
+to reconstruct progress and rank ready strategies without writing files.
+The journal tracks one primary metric, evidence, outcomes and retry conditions.
+Recommendations never execute actions. Keep one writer per project and exclude
+`.goal-pilot/` from version control when records are private.
+
+The plan index ignores zero and valid YYYYMMDD dates, and follows the highest
+numbered plan's filename style. Run tests with `python3 -m unittest discover -s tests -v`.
