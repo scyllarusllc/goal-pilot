@@ -1,5 +1,5 @@
 ---
-name: skill-achieve-goal
+name: goal-pilot
 description: Set up or resume a persistent project goal across iterations. Use for goal-driven planning, finding new strategies after stalled attempts, executing the next authorized round, and measuring progress across runs. 适用于建立长期目标、继续推进目标、寻找新路径和复盘。Avoid routing isolated coding tasks or standalone research here.
 ---
 

@@ -1,13 +1,13 @@
-# skill-achieve-goal
+# GoalPilot
 
 A Codex skill for carrying a project goal across sessions. It reads prior work, selects a useful next action, checks the result, and leaves a record for the next run. The instructions and goal template are in Chinese.
 
 ## Install
 
 ```sh
-git clone https://github.com/scyllarusllc/skill-achieve-goal.git
+git clone https://github.com/scyllarusllc/goal-pilot.git
 mkdir -p ~/.codex/skills
-ln -s "$PWD/skill-achieve-goal" ~/.codex/skills/skill-achieve-goal
+ln -s "$PWD/goal-pilot" ~/.codex/skills/goal-pilot
 ```
 
 Use an unused destination. Restart Codex to discover the skill.
@@ -16,9 +16,9 @@ Use an unused destination. Restart Codex to discover the skill.
 
 Open the target project and ask Codex:
 
-> Use $skill-achieve-goal to reduce cold start time. Establish a baseline, make one reversible improvement, and measure again under the same conditions.
+> Use $goal-pilot to reduce cold start time. Establish a baseline, make one reversible improvement, and measure again under the same conditions.
 
-> 用 $skill-achieve-goal 继续上次的目标。读取历史记录，选择一个尚未验证的方案，执行并记录结果。
+> 用 $goal-pilot 继续上次的目标。读取历史记录，选择一个尚未验证的方案，执行并记录结果。
 
 For a read-only review, ask for progress only. A recurring schedule requires a separate request and a scheduler. The skill does not run a background service.
 

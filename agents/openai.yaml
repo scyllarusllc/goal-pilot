@@ -1,4 +1,4 @@
 interface:
-  display_name: "Achieve Goal"
+  display_name: "GoalPilot"
   short_description: "Advance ongoing goals through evidence, action and verification"
-  default_prompt: "Use $skill-achieve-goal to resume my project goal and verify progress."
+  default_prompt: "Use $goal-pilot to resume my project goal and verify progress."
