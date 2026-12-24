@@ -1,0 +1,4 @@
+interface:
+  display_name: "Achieve Goal"
+  short_description: "Advance ongoing goals through evidence, action and verification"
+  default_prompt: "Use $skill-achieve-goal to resume my project goal and verify progress."
