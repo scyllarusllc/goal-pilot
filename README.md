@@ -54,3 +54,26 @@ publishes complete journal and snapshot files individually.
 `budget LIMIT` sets a cumulative cap for new attempts. Record actual cost with
 `round --spent AMOUNT`. See the [scheduler example](references/workflow.md#v04)
 for timing, recovery and cost accounting. No scheduler is installed or started.
+
+## v1.0 — Multiple goals, lessons and evaluation
+
+Run `python3 scripts/pilot.py goals` for a project overview. Use
+`--goal NAME` before a command to select a separate journal. Existing journals
+remain available as `default`. Use `init ... --target VALUE` for a numeric target
+and `evaluate` for a read-only progress report. Goals share a project lock and
+run IDs, with independent budgets and measurements.
+
+The [v1.0 walkthrough](references/workflow.md#v10) covers exporting a selected
+lesson and adapting it as a proposed experiment elsewhere. Review text for
+sensitive information before sharing it. No cross-project scan or network service
+is required.
+
+Run `python3 -B -m unittest discover -s tests -p test_scenarios.py -v` to exercise
+lossless compression on local documentation, SQLite query work before and after
+indexing, goal isolation, legacy journals and lesson validation. These local
+scenarios use temporary projects and do not measure production traffic.
+
+If `goals` includes `_errors`, treat it as diagnostics and pause new work.
+Healthy goals can still settle existing attempts. Restore missing journals from
+backup before resuming. Imported lesson text stays in JSON history and is omitted
+from newly generated Markdown summaries.
